@@ -33,10 +33,11 @@ command-line familiarity.
 - **The upload includes almost everything in the directory, dot-files
   included.** `all_paths` prunes directories whose name starts with `.`, so
   `.git` and `.bundle` are skipped, but a dot-*file* is not a directory and so
-  gets packed: a top-level `.env` is uploaded, as is `data.sqlite` and anything
-  else the person happens to have sitting there. `data.sqlite` is deliberate —
-  it's how a run continues from existing data — and is announced in the
-  "Uploading" line, with `--skip-data` to leave it out. Keep that distinction
+  gets packed: a top-level `.env` is uploaded, as is anything else the person
+  happens to have sitting there. A top-level `data.sqlite` is left out of the
+  tar and sent as a separate `database` field. That is deliberate, it's how a
+  run continues from existing data, and it is announced in the "Uploading"
+  line, with `--skip-data` to leave it out. Keep that distinction
   in mind before changing `all_paths`, and don't describe the behaviour as
   "skips hidden files", because it doesn't.
 - **The server streams newline-delimited JSON, not plain text.** Each line has
@@ -52,7 +53,7 @@ command-line familiarity.
   `http://127.0.0.1:3000` for people working on morph.io itself.
 - `scraper.rb` in the repository root is a leftover sample morph.io scraper
   for a NSW council. It is tracked, but it is not gem code, nothing in `lib/`
-  loads it, and it is neither linted nor tested. It is there so you can run
+  loads it, and no spec tests it (RuboCop does inspect it). It is there so you can run
   `morph` against this directory by hand. Don't treat it as an example of the
   house style.
 
