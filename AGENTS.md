@@ -83,6 +83,23 @@ wholesale as part of an unrelated change.
 `Gemfile.lock` is gitignored and untracked. `bundle install` changes it
 locally, which is expected. Never force-add it.
 
+## Writing specs
+
+Follow [Better Specs](https://www.betterspecs.org/) in new specs, and in the
+examples you change. In particular:
+
+- Name the method in `describe`: `.finish` for a class method, `#finish` for an
+  instance method.
+- Start each `context` with "when", "with" or "without".
+- Keep descriptions under 40 characters, in the present tense, without "should".
+- Check one thing per example.
+- Use `subject` and `let` rather than instance variables.
+- Mock only what the specs can't use, such as the morph.io server, and run this
+  repository's own code for real.
+
+Many older specs don't follow this yet. Leave them alone unless you're changing
+them anyway.
+
 ## Releasing
 
 Don't run `bundle exec rake release`. It exists only because of
