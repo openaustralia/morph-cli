@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Treat a run response that contains no log lines as a server failure, instead
+  of a scraper that ran and printed nothing. Accept the server's `internalerr`
+  stream rather than raising `Unknown stream`.
+
 ### Changed
 
 - Require Ruby 3.3 or later (was Ruby 2.7)

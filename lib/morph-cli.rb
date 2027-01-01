@@ -1,7 +1,6 @@
 require "morph-cli/version"
 require 'yaml'
 require 'find'
-require 'json'
 require 'open3'
 require 'pathname'
 require 'tempfile'
@@ -11,6 +10,7 @@ require 'zlib'
 require 'faraday'
 require 'faraday/multipart'
 require 'minitar'
+require 'morph-cli/run_stream'
 
 module MorphCLI
   def self.execute(directory, _development, env_config, skip_data: false)
@@ -30,14 +30,18 @@ module MorphCLI
 
     file = MorphCLI.create_tar(directory, all_paths)
 
-    scraper_output = run(file, env_config, directory, database_path)
+    state = run(file, env_config, directory, database_path)
 
-    puts "Scraper didn't output anything, but it ran successfully." unless scraper_output
+    unless state[:saw_line]
+      warn empty_run_warning(env_config[:base_url])
+      exit(1)
+    end
+
+    puts "Scraper didn't output anything, but it ran successfully." unless state[:scraper_output] || state[:server_error]
   end
 
   # Uploads the code to the server, streams the run output to the local
-  # stdout/stderr and returns whether the scraper itself wrote anything
-  # to stdout or stderr
+  # stdout/stderr and returns what kind of output came back
   def self.run(file, env_config, directory, database_path)
     connection = Faraday.new(url: env_config[:base_url]) do |f|
       f.request :multipart
@@ -46,7 +50,7 @@ module MorphCLI
     end
 
     buffer = +""
-    scraper_output = false
+    state = fresh_run_state
     connection.post("/run") do |req|
       body = {
         api_key: env_config[:api_key],
@@ -67,16 +71,10 @@ module MorphCLI
       req.options.on_data = proc do |chunk, _overall_received_bytes, env|
         next unless env.status == 200
 
-        before, match, after = chunk.rpartition("\n")
-        buffer << before << match
-        buffer.split("\n").each do |l|
-          stream = log(l)
-          scraper_output = true if %w[stdout stderr].include?(stream)
-        end
-        buffer = after
+        buffer = consume_chunk(buffer, chunk, state)
       end
     end
-    scraper_output
+    finish_stream(buffer, state)
   end
 
   def self.download(directory, env_config, scraper)
@@ -117,25 +115,6 @@ module MorphCLI
     return nil unless status.success?
 
     url.strip[%r{([^/:]+/[^/:]+?)(?:\.git)?\z}, 1]
-  end
-
-  # Writes the line to the local stdout/stderr and returns the name of the
-  # stream it came from
-  def self.log(line)
-    return if line.empty?
-
-    a = JSON.parse(line)
-    s = case a["stream"]
-        when "stdout", "internalout"
-          $stdout
-        when "stderr"
-          $stderr
-        else
-          raise "Unknown stream"
-        end
-
-    s.puts a["text"]
-    a["stream"]
   end
 
   def self.config_path
