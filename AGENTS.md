@@ -41,9 +41,11 @@ command-line familiarity.
   in mind before changing `all_paths`, and don't describe the behaviour as
   "skips hidden files", because it doesn't.
 - **The server streams newline-delimited JSON, not plain text.** Each line has
-  a `stream` (`stdout`, `internalout` or `stderr`) and `text`, and `log` raises
-  on any other stream value. Partial chunks are buffered on the newline, so
-  changes there need to keep handling a chunk that splits a line.
+  a `stream` (`stdout`, `internalout`, `stderr` or `internalerr`) and `text`,
+  and `log` raises on any other stream value. `internalerr` is a server
+  message, not the scraper printing nothing. A 200 with no log lines at all
+  means the run never started. Partial chunks are buffered until a newline, so
+  changes there need to keep holding a chunk that splits a line.
 - `create_tar` deliberately returns an open, rewound tempfile: it closes the
   tar writer to flush the trailer but leaves the underlying handle usable for
   the upload. The comments in that method say so; keep them true if you touch

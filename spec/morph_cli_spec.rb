@@ -82,7 +82,8 @@ RSpec.describe MorphCLI do
     end
 
     it "posts the API key and the gzipped code as multipart form data" do
-      stub_request(:post, "https://morph.io/run").to_return(status: 200, body: "")
+      stub_request(:post, "https://morph.io/run")
+        .to_return(status: 200, body: %({"stream":"stdout","text":"ok"}\n))
 
       with_scraper_directory do |dir|
         expect { described_class.execute(dir, false, env_config) }
@@ -97,7 +98,8 @@ RSpec.describe MorphCLI do
     end
 
     it "uploads the local database and says so" do
-      stub_request(:post, "https://morph.io/run").to_return(status: 200, body: "")
+      stub_request(:post, "https://morph.io/run")
+        .to_return(status: 200, body: %({"stream":"stdout","text":"ok"}\n))
 
       with_scraper_directory do |dir|
         File.write(File.join(dir, "data.sqlite"), "sqlite data")
@@ -114,7 +116,8 @@ RSpec.describe MorphCLI do
     end
 
     it "leaves the database out of the upload when skip_data is true" do
-      stub_request(:post, "https://morph.io/run").to_return(status: 200, body: "")
+      stub_request(:post, "https://morph.io/run")
+        .to_return(status: 200, body: %({"stream":"stdout","text":"ok"}\n))
 
       with_scraper_directory do |dir|
         File.write(File.join(dir, "data.sqlite"), "sqlite data")
@@ -136,6 +139,39 @@ RSpec.describe MorphCLI do
         expect { described_class.execute(dir, false, env_config) }
           .to raise_error(Faraday::UnauthorizedError)
           .and output(/Uploading/).to_stdout
+      end
+    end
+
+    it "exits when the server sends no log lines" do
+      stub_request(:post, "https://morph.io/run").to_return(status: 200, body: "")
+
+      with_scraper_directory do |dir|
+        expect do
+          expect { described_class.execute(dir, false, env_config) }
+            .to raise_error(SystemExit) { |e| expect(e.status).to eq(1) }
+        end.to output(/didn't send anything back/).to_stderr
+      end
+    end
+
+    it "prints a final log line that has no trailing newline" do
+      stub_request(:post, "https://morph.io/run")
+        .to_return(status: 200, body: %({"stream":"stdout","text":"hello from morph"}))
+
+      with_scraper_directory do |dir|
+        expect { described_class.execute(dir, false, env_config) }
+          .to output(/hello from morph\n\z/).to_stdout
+      end
+    end
+
+    it "writes internalerr to stderr and does not claim the run succeeded" do
+      stub_request(:post, "https://morph.io/run")
+        .to_return(status: 200, body: %({"stream":"internalerr","text":"no database"}\n))
+
+      with_scraper_directory do |dir|
+        expect do
+          expect { described_class.execute(dir, false, env_config) }
+            .not_to output(/ran successfully/).to_stdout
+        end.to output("no database\n").to_stderr
       end
     end
 
@@ -255,6 +291,11 @@ RSpec.describe MorphCLI do
         .to output("err\n").to_stderr
     end
 
+    it "writes internalerr stream lines to stderr" do
+      expect { described_class.log(%({"stream":"internalerr","text":"server"})) }
+        .to output("server\n").to_stderr
+    end
+
     it "ignores empty lines" do
       expect { described_class.log("") }.not_to output.to_stdout
     end
@@ -262,6 +303,22 @@ RSpec.describe MorphCLI do
     it "raises on an unknown stream" do
       expect { described_class.log(%({"stream":"mystery","text":"?"})) }
         .to raise_error(/Unknown stream/)
+    end
+  end
+
+  describe ".complete_lines" do
+    it "holds a line split across chunks until the newline arrives" do
+      lines, rest = described_class.complete_lines("", '{"stream":"stdout","te')
+      expect(lines).to eq([])
+      expect(rest).to eq('{"stream":"stdout","te')
+
+      lines, rest = described_class.complete_lines(rest, 'xt":"hi"}')
+      expect(lines).to eq([])
+      expect(rest).to eq('{"stream":"stdout","text":"hi"}')
+
+      lines, rest = described_class.complete_lines(rest, "\n")
+      expect(lines).to eq(['{"stream":"stdout","text":"hi"}'])
+      expect(rest).to eq("")
     end
   end
 
